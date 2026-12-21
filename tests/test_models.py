@@ -88,7 +88,8 @@ def test_windows_graceful_shutdown(manager, model, monkeypatch, tmp_path):
         "pathlib.Path(sys.argv[1]).touch()\n"
         "while True: time.sleep(0.01)\n"
     )
-    monkeypatch.setattr(Model, "command", [sys.executable, "-c", script, str(ready)])
+    python = getattr(sys, "_base_executable", sys.executable)
+    monkeypatch.setattr(Model, "command", [python, "-c", script, str(ready)])
     manager.load(model)
     try:
         process = manager.get_process(model)
@@ -100,3 +101,18 @@ def test_windows_graceful_shutdown(manager, model, monkeypatch, tmp_path):
         manager.unload_all()
     assert process.child.returncode == 42
     assert not manager.is_loaded(model)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows console control events")
+def test_helper_failure_preserves_pending_graceful_exit(model, monkeypatch, caplog):
+    child = Mock(pid=123)
+    child.poll.return_value = None
+    child.wait.return_value = 42
+    error = subprocess.CalledProcessError(7, "helper", stderr=b"delivery error")
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=error))
+
+    Process(model, child, "localhost", 8081).stop(2)
+
+    child.wait.assert_called_once_with(timeout=2)
+    child.kill.assert_not_called()
+    assert "exited with 7: delivery error" in caplog.text

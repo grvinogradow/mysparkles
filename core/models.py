@@ -54,12 +54,21 @@ class Process:
                     # The Windows venv launcher can give its child a new console.
                     python = getattr(sys, "_base_executable", sys.executable)
                     helper = [python, "-I", "-S", str(Path(__file__).with_name("interrupt.py"))]
-                subprocess.run(
-                    [*helper, str(self.child.pid)],
-                    creationflags=subprocess.DETACHED_PROCESS,
-                    timeout=3,
-                    check=True,
-                )
+                try:
+                    subprocess.run(
+                        [*helper, str(self.child.pid)],
+                        creationflags=subprocess.DETACHED_PROCESS,
+                        capture_output=True,
+                        timeout=3,
+                        check=True,
+                    )
+                except subprocess.CalledProcessError as error:
+                    # The server may already be shutting down even if the helper failed.
+                    logger.warning(
+                        "Ctrl+Break helper for PID %s exited with %s: %s",
+                        self.child.pid, error.returncode,
+                        (error.stderr or b"").decode(errors="replace").strip(),
+                    )
             else:
                 self.child.terminate()
             self.child.wait(timeout=timeout)
