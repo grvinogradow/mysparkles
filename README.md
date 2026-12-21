@@ -183,17 +183,6 @@ The pytest suite covers YAML loading, command construction, process management,
 tray actions, and log rotation. It uses temporary files and short-lived Python
 processes, so you don't need a GPU, model weights, or llama.cpp to run it.
 
-### Build a Windows release locally
-
-Use 64-bit Python on Windows (CI uses Python 3.14). The build script packages
-the app with PyInstaller, runs the bundled executable's self-test, and writes
-a portable ZIP and SHA-256 checksum to `dist/`. Local builds never publish.
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\.venv\Scripts\python.exe scripts/build_windows.py
-```
-
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE)

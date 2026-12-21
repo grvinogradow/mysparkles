@@ -1,0 +1,149 @@
+name: Release
+run-name: Release mySparkles by @${{ github.actor }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and package Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.package.outputs.tag }}
+      archive: ${{ steps.package.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install build dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt "PyInstaller>=6.16,<7"
+          python -m pip check
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Prepare Windows version metadata
+        shell: python
+        run: |
+          import re
+          from pathlib import Path
+
+          version = Path("VERSION").read_text(encoding="ascii").strip()
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit("VERSION must contain MAJOR.MINOR.PATCH")
+          numbers = (*map(int, version.split(".")), 0)
+          Path("version-info.txt").write_text(f"""VSVersionInfo(
+              ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, fileType=1),
+              kids=[
+                  StringFileInfo([StringTable('040904b0', [
+                      StringStruct('CompanyName', 'grvinogradow'),
+                      StringStruct('FileDescription', 'mySparkles Windows tray launcher'),
+                      StringStruct('FileVersion', '{version}'),
+                      StringStruct('OriginalFilename', 'mySparkles.exe'),
+                      StringStruct('ProductName', 'mySparkles'),
+                      StringStruct('ProductVersion', '{version}')
+                  ])]),
+                  VarFileInfo([VarStruct('Translation', [1033, 1200])])
+              ]
+          )""", encoding="utf-8")
+
+      - name: Build Windows executable
+        run: >-
+          python -m PyInstaller --clean --noconfirm --onedir --windowed --noupx
+          --name mySparkles --contents-directory data --version-file version-info.txt
+          --icon assets/icon.png --add-data "assets/icon.png:assets"
+          --add-data "settings/defaults:settings/defaults" --add-data "VERSION:."
+          --hidden-import pystray._win32 main.py
+
+      - name: Verify executable and package release
+        id: package
+        shell: python
+        run: |
+          import hashlib
+          import os
+          import shutil
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          package = Path("dist/mySparkles").resolve()
+          with tempfile.TemporaryDirectory() as workdir:
+              subprocess.run([package / "mySparkles.exe", "--self-test"],
+                             cwd=workdir, check=True, timeout=30)
+
+          for name in ("README.md", "LICENSE"):
+              shutil.copyfile(name, package / name)
+          (package / "assets").mkdir()
+          shutil.copyfile("assets/icon.svg", package / "assets/icon.svg")
+
+          tag = "v" + Path("VERSION").read_text(encoding="ascii").strip()
+          archive = Path(shutil.make_archive(
+              f"dist/mySparkles-{tag}-windows-x64", "zip", package.parent, package.name
+          ))
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          archive.with_suffix(".zip.sha256").write_text(
+              f"{digest}  {archive.name}\n", encoding="ascii", newline="\n"
+          )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"tag={tag}", file=output)
+              print(f"archive={archive.name}", file=output)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: |
+            dist/${{ steps.package.outputs.archive }}
+            dist/${{ steps.package.outputs.archive }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      ARCHIVE: ${{ needs.build.outputs.archive }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+
+      - name: Verify the release archive
+        run: sha256sum --check "$ARCHIVE.sha256"
+
+      - name: Create the tag and publish the latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            echo "::error::Tag $TAG already exists. Update VERSION before publishing."
+            exit 1
+          fi
+          gh release create "$TAG" "$ARCHIVE" "$ARCHIVE.sha256" \
+            --target "$GITHUB_SHA" --latest --title "mySparkles $TAG" \
+            --generate-notes --notes "Windows x64 · Download **$ARCHIVE**, extract the entire folder and run **mySparkles.exe**. Python is bundled. Supply your own [llama.cpp Windows build](https://github.com/ggml-org/llama.cpp/releases) and GGUF weights. [Setup instructions]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_SHA/README.md#quick-start)."
