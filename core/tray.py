@@ -1,4 +1,5 @@
 import logging
+import shutil
 import subprocess
 import webbrowser
 from pathlib import Path
@@ -144,7 +145,27 @@ class Tray:
     def open_configuration(self, path: Path):
         subprocess.Popen(["notepad.exe", path])
 
+    def check_server(self, server: Path) -> bool:
+        if server.is_file() or (server.parent == Path(".") and shutil.which(str(server))):
+            return True
+
+        path = server.resolve()
+        logger.warning("llama-server.exe not found: %s", path)
+        if easygui.ynbox(
+            f"llama-server.exe was not found at:\n\n{path}\n\n"
+            "Extract llama.cpp and its DLLs there, or set llama.path in settings.yaml "
+            f"to the full path of llama-server.exe and restart {APP_NAME}.",
+            f"{APP_NAME} - Server not found",
+            choices=("Open settings.yaml", "Dismiss"),
+            default_choice="Open settings.yaml",
+            cancel_choice="Dismiss",
+        ):
+            self.open_configuration(self.settings.conf_path.absolute())
+        return False
+
     def load_model(self, icon: Icon, model: Model):
+        if not self.check_server(model.server):
+            return
         logger.debug("Load requested for %s", model.name)
         icon.notify(f"Starting {model.name}...")
 
@@ -157,6 +178,7 @@ class Tray:
         self.models.unload(model)
 
     def start(self):
+        self.check_server(self.settings.server)
         self.app.run()
 
     def stop(self):

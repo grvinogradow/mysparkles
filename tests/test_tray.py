@@ -8,6 +8,31 @@ from core.tray import Tray
 from main import Main
 
 
+def test_missing_server_offers_settings_and_blocks_launch(manager, model, monkeypatch, tmp_path):
+    settings = Mock(server=model.server, conf_path=tmp_path / "settings.yaml")
+    warning = Mock(side_effect=[True, False])
+    monkeypatch.setattr("core.tray.easygui.ynbox", warning)
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    tray = Tray(settings, manager, Mock())
+    tray.open_configuration = Mock()
+    manager.load = Mock()
+
+    tray.start()
+    assert str(model.server.resolve()) in warning.call_args.args[0]
+    tray.open_configuration.assert_called_once_with(settings.conf_path)
+    tray.app.run.assert_called_once()
+
+    tray.load_model(tray.app, model)
+    manager.load.assert_not_called()
+    assert warning.call_count == 2
+    tray.open_configuration.assert_called_once()
+
+    model.server.touch()
+    tray.load_model(tray.app, model)
+    manager.load.assert_called_once_with(model)
+    assert warning.call_count == 2
+
+
 @pytest.mark.parametrize("host, url_host", [
     ("0.0.0.0", "localhost"), ("127.0.0.1", "localhost"),
     ("192.168.1.15", "192.168.1.15"), ("::1", "[::1]"), ("::", "[::1]"),

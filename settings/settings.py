@@ -23,6 +23,7 @@ class ConfigurationError(ValueError):
 class Settings:
     app: dict
     models: list[Model]
+    server: Path
 
     conf_path: Path
     model_conf_path: Path
@@ -58,6 +59,7 @@ class Configuration:
         return Settings(
             app = data.get("app", {}),
             models = self.load_models(llama),
+            server = Path(llama["path"]),
             conf_path = self.main_path, model_conf_path = self.models_path
         )
 
