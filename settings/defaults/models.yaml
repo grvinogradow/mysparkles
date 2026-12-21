@@ -1,0 +1,16 @@
+models:
+  - name: Qwen 35B A3B
+    weights:
+      - weights/qwen-00001-of-00002.gguf
+      - weights/qwen-00002-of-00002.gguf
+    arguments:
+      --port: 8081
+    notes:
+      Quantization: Q3_K_XL
+
+  - name: GPT OSS 20B
+    weights: weights/gpt-oss-20b.gguf
+    arguments:
+      --port: 8082
+    notes:
+      Quantization: Q4_1

@@ -1,0 +1,6 @@
+llama:
+  path: llama/llama-server.exe
+  host: 0.0.0.0
+  arguments:
+    -c: 8192
+    --jinja: true
