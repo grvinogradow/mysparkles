@@ -2,10 +2,12 @@ from dataclasses import replace
 from unittest.mock import MagicMock, Mock
 
 import pytest
+from platformdirs import user_log_path
 
 from core.models import Process
 from core.tray import Tray
 from main import Main
+from settings.settings import APP_AUTHOR, APP_NAME, VERSION
 
 
 def test_missing_server_offers_settings_and_blocks_launch(manager, model, monkeypatch, tmp_path):
@@ -44,8 +46,6 @@ def test_browser_tracks_selected_running_model(manager, model, monkeypatch, host
     manager.models.append(replace(model, name="Second"))
     tray = Tray(Mock(), manager, Mock())
     menu = tray.get_menu()
-    assert menu.items[0].text == "mySparkles"
-    assert not menu.items[0].enabled
     for index, selected in enumerate(manager.models):
         items = menu.items[index + 2].submenu.items
         button = next(item for item in items if item.text == "Open in browser")
@@ -74,6 +74,24 @@ def test_tray_failure_stops_all_servers(monkeypatch):
     app.models.unload_all.assert_called_once()
 
 
+def test_app_menu_and_links(monkeypatch):
+    browser = Mock()
+    monkeypatch.setattr("core.tray.webbrowser.open", browser)
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    tray = Tray(Mock(), Mock(models=[]), Mock())
+    title = tray.get_menu().items[0]
+    assert title.text == "mySparkles" and title.enabled
+    items = title.submenu.items
+    assert [item.text for item in items] == [
+        f"Version: {VERSION}", "Developer: grvinogradow", "Licence: AGPL-3.0",
+        "- - - -", "GitHub", "Report an issue"
+    ]
+    items[4](tray.app)
+    browser.assert_called_once_with("https://github.com/grvinogradow/mysparkles")
+    items[5](tray.app)
+    browser.assert_called_with("https://github.com/grvinogradow/mysparkles/issues/new")
+
+
 def test_settings_submenu_names(manager, model, monkeypatch):
     monkeypatch.setattr("core.tray.pystray.Icon", Mock())
     tray = Tray(Mock(), manager, Mock())
@@ -81,8 +99,61 @@ def test_settings_submenu_names(manager, model, monkeypatch):
 
     settings = next(item for item in menu.items if item.text == "Settings")
     assert [item.text for item in settings.submenu.items] == [
-        "Start at Login", "- - - -", "Edit settings.yaml", "Edit models.yaml"
+        "Start at Login", "Show llama terminal", "- - - -",
+        "Edit settings.yaml", "Edit models.yaml", "- - - -", "Open logs directory"
     ]
+
+
+def test_terminal_toggle_persists_and_updates_menu(manager, monkeypatch, tmp_path):
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    conf = tmp_path / "settings.yaml"
+    conf.write_text(
+        "# keep me\nllama:\n  path: server.exe\n  terminal: true\n", encoding="utf-8"
+    )
+    tray = Tray(Mock(conf_path=conf), manager, Mock())
+
+    settings = next(item for item in tray.get_menu().items if item.text == "Settings")
+    terminal = next(
+        item for item in settings.submenu.items if item.text == "Show llama terminal"
+    )
+    assert terminal.checked is True
+
+    terminal(tray.app)
+    assert manager.terminal is False
+    text = conf.read_text(encoding="utf-8")
+    assert "# keep me" in text
+    assert "terminal: false" in text
+    tray.app.update_menu.assert_called()
+
+    terminal(tray.app)
+    assert manager.terminal is True
+    assert "terminal: true" in conf.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("content", ["llama: [", "llama: false"])
+def test_invalid_config_keeps_terminal_state(content, manager, monkeypatch, tmp_path):
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    conf = tmp_path / "settings.yaml"
+    conf.write_text(content, encoding="utf-8")
+    tray = Tray(Mock(conf_path=conf), manager, Mock())
+    tray.toggle_terminal(tray.app, Mock())
+    assert manager.terminal is True
+    assert conf.read_text(encoding="utf-8") == content
+    tray.app.notify.assert_called_once()
+
+
+def test_open_logs_directory(monkeypatch):
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    startfile = Mock()
+    monkeypatch.setattr("core.tray.os.startfile", startfile)
+    tray = Tray(Mock(), Mock(models=[]), Mock())
+
+    settings = next(item for item in tray.get_menu().items if item.text == "Settings")
+    logs = next(
+        item for item in settings.submenu.items if item.text == "Open logs directory"
+    )
+    logs(tray.app)
+    startfile.assert_called_once_with(user_log_path(APP_NAME, APP_AUTHOR))
 
 
 def test_start_at_login_toggle(monkeypatch):

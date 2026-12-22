@@ -33,7 +33,7 @@ class Model:
             raise ValueError(f"No weights for {self.name}")
 
         arguments = argument_list(self.arguments)
-        if "--alias" not in arguments and "-a" not in arguments:
+        if not any(arg.partition("=")[0] in ("--alias", "-a") for arg in arguments):
             arguments.extend(["--alias", "-".join(self.name.split())])
 
         return [str(self.server), "-m", str(self.weights[0]), *arguments]
@@ -47,10 +47,15 @@ class Model:
         index = 0
         while index < len(arguments):
             token = arguments[index]
+            if token.startswith(("--alias=", "-a=")):
+                index += 1
+                continue
             if token in ("--alias", "-a"):
                 index += 2
                 continue
-            if index + 1 < len(arguments) and not arguments[index + 1].startswith("-"):
+            if index + 1 < len(arguments) and (
+                not arguments[index + 1].startswith("-") or arguments[index + 1][1:].isdigit()
+            ):
                 result.append(f"{token} {arguments[index + 1]}")
                 index += 2
             else:

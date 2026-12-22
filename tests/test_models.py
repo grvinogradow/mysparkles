@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from core.instances.model import Model
-from core.models import Process, server_address
+from core.models import Models, Process, server_address
 
 
 @pytest.mark.parametrize("args, expected", [
@@ -53,6 +53,20 @@ def test_failed_launch_leaves_no_process(manager, model):
     assert not manager.is_loaded(model)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows console flags")
+def test_terminal_flag_controls_console(model, monkeypatch):
+    launch = Mock()
+    launch.return_value.poll.return_value = None
+    monkeypatch.setattr("core.models.Thread", Mock())
+    monkeypatch.setattr(subprocess, "Popen", launch)
+
+    Models([model]).load(model)
+    assert launch.call_args.kwargs["creationflags"] == subprocess.CREATE_NEW_CONSOLE
+
+    Models([model], terminal=False).load(model)
+    assert launch.call_args.kwargs["creationflags"] == subprocess.CREATE_NO_WINDOW
+
+
 def test_forced_stop_waits_for_child(model, monkeypatch, caplog):
     child = Mock(pid=123)
     child.poll.return_value = None
@@ -80,7 +94,9 @@ def test_unexpected_exit_releases_model_and_notifies(manager, model, monkeypatch
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows console control events")
-def test_windows_graceful_shutdown(manager, model, monkeypatch, tmp_path):
+@pytest.mark.parametrize("terminal", [True, False])
+def test_windows_graceful_shutdown(manager, model, monkeypatch, tmp_path, terminal):
+    manager.terminal = terminal
     ready = tmp_path / "ready"
     script = (
         "import signal, sys, time, pathlib\n"
@@ -118,7 +134,14 @@ def test_helper_failure_preserves_pending_graceful_exit(model, monkeypatch, capl
     assert "exited with 7: delivery error" in caplog.text
 
 
+def test_inline_alias_is_not_overridden(model):
+    model.arguments = ["--alias=custom", "--port=8081"]
+    assert "--alias" not in model.command
+    assert model.launch_arguments == ["--port=8081"]
+
+
 @pytest.mark.parametrize("arguments, expected", [
+    ({"--n-gpu-layers": -1}, ["--n-gpu-layers -1"]),
     ({"--port": 8081, "--jinja": True}, ["--port 8081", "--jinja"]),
     ({"--port": 8081, "--alias": "custom"}, ["--port 8081"]),
     ({"--jinja": True, "--flash-attn": True}, ["--jinja", "--flash-attn"]),

@@ -1,9 +1,11 @@
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import yaml
 from platformdirs import user_config_path
+from ruamel.yaml import YAML, YAMLError
 
 from core.instances.model import Model, Arguments, argument_list
 
@@ -11,6 +13,7 @@ from core.instances.model import Model, Arguments, argument_list
 logger = logging.getLogger(__name__)
 APP_NAME = "mySparkles"
 APP_AUTHOR = "grvinogradow"
+VERSION = (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="ascii").strip()
 
 
 class ConfigurationError(ValueError):
@@ -27,6 +30,8 @@ class Settings:
 
     conf_path: Path
     model_conf_path: Path
+
+    terminal: bool = True
 
 
 class Configuration:
@@ -54,13 +59,17 @@ class Configuration:
             raise ConfigurationError(self.main_path, "Missing llama.path")
         if "host" in llama and not isinstance(llama["host"], str):
             raise ConfigurationError(self.main_path, "Invalid llama.host")
+        terminal = llama.get("terminal", True)
+        if not isinstance(terminal, bool):
+            raise ConfigurationError(self.main_path, "Invalid llama.terminal")
         self.check_arguments(llama.get("arguments"), self.main_path)
 
         return Settings(
             app = data.get("app", {}),
             models = self.load_models(llama),
             server = Path(llama["path"]),
-            conf_path = self.main_path, model_conf_path = self.models_path
+            conf_path = self.main_path, model_conf_path = self.models_path,
+            terminal = terminal
         )
 
     def load_yaml(self, path: Path) -> dict:
@@ -138,3 +147,23 @@ class Configuration:
 
         logger.debug("Loaded %d of %d configured models", len(result), len(models))
         return result
+
+
+def write_terminal(path: Path, enabled: bool):
+    editor = YAML()
+    editor.preserve_quotes = True
+    temporary = None
+    try:
+        data = editor.load(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not isinstance(data.get("llama"), dict):
+            raise ConfigurationError(path, "Expected a llama mapping")
+        data["llama"]["terminal"] = enabled
+        with NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False) as file:
+            temporary = Path(file.name)
+            editor.dump(data, file)
+        temporary.replace(path)
+    except (YAMLError, UnicodeError) as error:
+        raise ConfigurationError(path, str(error)) from error
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)

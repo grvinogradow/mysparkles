@@ -12,12 +12,11 @@ from core.models import Models
 from core.tray import Tray
 from core.serve import Server
 
-from settings.settings import APP_AUTHOR, APP_NAME, Configuration, ConfigurationError, Settings
+from settings.settings import APP_AUTHOR, APP_NAME, VERSION, Configuration, ConfigurationError, Settings
 
 
 logger = logging.getLogger(__name__)
 RESOURCES = Path(__file__).resolve().parent
-VERSION = (RESOURCES / "VERSION").read_text(encoding="ascii").strip()
 
 
 def configure_logging(directory: Path):
@@ -38,7 +37,7 @@ class Main:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-        self.models = Models(settings.models)
+        self.models = Models(settings.models, terminal=settings.terminal)
         self.tray = Tray(settings=settings, models=self.models, on_exit=self.stop)
         self.server = Server()
 

@@ -1,5 +1,5 @@
-import ctypes
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -9,11 +9,12 @@ from pathlib import Path
 
 import pystray
 import easygui
+from platformdirs import user_log_path
 
 from pystray import Icon, MenuItem
 from PIL import Image
 
-from settings.settings import APP_NAME, Settings
+from settings.settings import APP_AUTHOR, APP_NAME, VERSION, ConfigurationError, Settings, write_terminal
 from core.instances.model import Model
 from core.models import Models
 
@@ -21,6 +22,7 @@ from core.models import Models
 logger = logging.getLogger(__name__)
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+REPOSITORY = f"https://github.com/{APP_AUTHOR}/mysparkles"
 
 
 class Tray:
@@ -141,7 +143,19 @@ class Tray:
         )]
 
         return pystray.Menu(
-            pystray.MenuItem(APP_NAME, None, enabled = False),
+            pystray.MenuItem(
+                APP_NAME,
+                pystray.Menu(
+                    MenuItem(f"Version: {VERSION}", None, enabled=False),
+                    MenuItem(f"Developer: {APP_AUTHOR}", None, enabled=False),
+                    MenuItem("Licence: AGPL-3.0", None, enabled=False),
+                    pystray.Menu.SEPARATOR,
+                    MenuItem("GitHub", lambda icon, item: webbrowser.open(REPOSITORY)),
+                    MenuItem("Report an issue", lambda icon, item: webbrowser.open(
+                        f"{REPOSITORY}/issues/new"
+                    ))
+                )
+            ),
 
             pystray.Menu.SEPARATOR,
 
@@ -157,6 +171,11 @@ class Tray:
                         self.toggle_start_at_login,
                         checked=lambda item: self.is_start_at_login()
                     ),
+                    pystray.MenuItem(
+                        "Show llama terminal",
+                        self.toggle_terminal,
+                        checked=lambda item: self.models.terminal
+                    ),
 
                     pystray.Menu.SEPARATOR,
 
@@ -167,6 +186,13 @@ class Tray:
                     pystray.MenuItem(
                         "Edit models.yaml",
                         lambda icon, item: self.open_configuration(self.settings.model_conf_path.absolute())
+                    ),
+
+                    pystray.Menu.SEPARATOR,
+
+                    pystray.MenuItem(
+                        "Open logs directory",
+                        self.open_logs
                     )
                 )
             ),
@@ -176,6 +202,9 @@ class Tray:
 
     def open_configuration(self, path: Path):
         subprocess.Popen(["notepad.exe", path])
+
+    def open_logs(self, icon: Icon, item: MenuItem):
+        os.startfile(user_log_path(APP_NAME, APP_AUTHOR))
 
     def startup_command(self) -> str:
         if getattr(sys, "frozen", False):
@@ -213,6 +242,17 @@ class Tray:
         finally:
             icon.update_menu()
 
+    def toggle_terminal(self, icon: Icon, item: MenuItem):
+        enabled = not self.models.terminal
+        try:
+            write_terminal(self.settings.conf_path, enabled)
+            self.settings.terminal = self.models.terminal = enabled
+        except (OSError, ConfigurationError) as error:
+            logger.exception("Failed to save the terminal setting")
+            icon.notify(f"Show llama terminal: {error}")
+        finally:
+            icon.update_menu()
+
     def check_server(self, server: Path) -> bool:
         if server.is_file() or (server.parent == Path(".") and shutil.which(str(server))):
             return True
@@ -245,32 +285,8 @@ class Tray:
 
         self.models.unload(model)
 
-    def _install_console_handler(self):
-        """Stop the application on Ctrl+C when launched from a terminal.
-
-        The pystray main loop blocks inside GetMessage, so the default
-        KeyboardInterrupt never reaches Python. Post WM_STOP instead.
-        """
-        if sys.platform != "win32":
-            return
-
-        from pystray._util import win32
-
-        def handle(event):
-            hwnd = self.app._hwnd
-            if not hwnd:
-                return False
-            win32.PostMessage(hwnd, win32.WM_STOP, 0, 0)
-            return True
-
-        callback = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_uint)(handle)
-        # Keep a reference so the callback is not garbage collected.
-        self._console_handler = callback
-        ctypes.windll.kernel32.SetConsoleCtrlHandler(callback, True)
-
     def start(self):
         self.check_server(self.settings.server)
-        self._install_console_handler()
         self.app.run()
 
     def stop(self):

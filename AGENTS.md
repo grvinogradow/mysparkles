@@ -15,7 +15,7 @@ independently. Ships as a PyInstaller `--onedir --windowed` build.
 main.py                    Entry point: logging, config loading, Main lifecycle,
                            --interrupt and --self-test CLI modes
 core/
-  tray.py                  pystray Icon + menu; load/unload actions; Ctrl+C handler
+  tray.py                  pystray Icon + menu; load/unload actions
   models.py                Process/Models: spawn llama-server, watch, stop, unload_all
   interrupt.py             Detached helper that sends Ctrl+Break to a server console
   serve.py                 Placeholder (empty Server class)
@@ -61,12 +61,8 @@ There is no linter/formatter config; match the surrounding style.
 
 ## Architecture notes and gotchas
 
-- **pystray blocks in `GetMessage`** (`.venv\Lib\site-packages\pystray\_win32.py`),
-  so CPython never delivers `KeyboardInterrupt` on Ctrl+C. `Tray._install_console_handler()`
-  registers a `SetConsoleCtrlHandler` callback that posts `WM_STOP` to the icon's
-  `_hwnd`; pystray's `_on_stop` then posts `WM_QUIT` and the loop exits. The handler
-  returns `False` while `app._hwnd` is still `None` (before `_run()` starts). Keep
-  the ctypes callback referenced (`self._console_handler`) or it gets GC'd.
+- Each server needs an isolated console (`CREATE_NEW_CONSOLE` when visible,
+  `CREATE_NO_WINDOW` when hidden). Ctrl+Break reaches every process sharing it.
 - **Stopping a model server**: `Models.unload` does not kill the child directly on
   Windows. It runs the `--interrupt` helper (detached) which attaches to the
   server's console and sends Ctrl+Break, then `wait(timeout)` and `kill()` as a
@@ -81,9 +77,6 @@ There is no linter/formatter config; match the surrounding style.
   path; `main()` opens it in notepad. Keep error messages actionable.
 - Models with missing weight files are skipped silently at load time (warning
   only) — that is intentional, not a bug.
-- The shell used by agents has no console attached (`GetConsoleWindow()` returns
-  0), so real Ctrl+C behavior cannot be tested from the agent shell; verify
-  handler logic in isolation and let the user test interactively.
 
 ## Conventions
 
@@ -106,3 +99,23 @@ There is no linter/formatter config; match the surrounding style.
 - Do not commit, push, or publish releases without explicit user approval.
 - Do not add inline code comments unless explicitly requested.
 - Keep changes minimal and consistent with the existing architecture.
+
+## Regression policy
+
+- Regressions are unacceptable unless explicitly approved by the user.
+- Preserve existing functionality and behavior when implementing new features.
+- Never silently remove, weaken, or break existing functionality for implementation convenience.
+- If a change requires sacrificing existing behavior, explain the trade-off and ask for approval before proceeding.
+- Prefer simple, maintainable solutions over unnecessary complexity.
+- Existing implementations may be simplified or replaced as long as their intended behavior is preserved.
+- Passing tests alone does not guarantee the absence of regressions.
+
+## Implementation efficiency
+
+- Keep implementation effort proportional to task complexity.
+- Avoid repeatedly reconsidering decisions without new information.
+- Do not overengineer simple features.
+- Once a reasonable implementation plan is established, proceed with implementation.
+- Write focused tests for changed behavior.
+- Avoid unnecessary exploration of unrelated code.
+- User-facing settings must persist across application restarts.

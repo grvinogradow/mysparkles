@@ -1,7 +1,7 @@
 import pytest
 import yaml
 
-from settings.settings import Configuration, ConfigurationError
+from settings.settings import Configuration, ConfigurationError, write_terminal
 
 
 def test_user_configuration_creates_only_missing_files(tmp_path, monkeypatch):
@@ -98,3 +98,42 @@ def test_duplicate_names_rejected(config, entry):
 def test_invalid_entries(config, entry, invalid):
     with pytest.raises(ConfigurationError):
         load(config, entry | invalid)
+
+
+def test_terminal_setting(config, entry):
+    config.models_path.write_text(yaml.safe_dump({"models": [entry]}), encoding="utf-8")
+    assert config.load().terminal is True
+
+    config.main_path.write_text(
+        "llama:\n  path: server.exe\n  terminal: false\n", encoding="utf-8"
+    )
+    assert config.load().terminal is False
+
+    config.main_path.write_text(
+        "llama:\n  path: server.exe\n  terminal: \"false\"\n", encoding="utf-8"
+    )
+    with pytest.raises(ConfigurationError, match="terminal"):
+        config.load()
+
+
+def test_write_terminal_round_trips_comments(tmp_path):
+    path = tmp_path / "settings.yaml"
+    path.write_text(
+        "# keep me\nllama:\n  path: server.exe\n  terminal: true\n", encoding="utf-8"
+    )
+    write_terminal(path, False)
+    text = path.read_text(encoding="utf-8")
+    assert "# keep me" in text
+    assert yaml.safe_load(text)["llama"]["terminal"] is False
+
+    write_terminal(path, True)
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["llama"]["terminal"] is True
+
+
+def test_write_terminal_inserts_missing_key(tmp_path):
+    path = tmp_path / "settings.yaml"
+    path.write_text("llama:\n  path: server.exe\n", encoding="utf-8")
+    write_terminal(path, False)
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert data["llama"]["path"] == "server.exe"
+    assert data["llama"]["terminal"] is False

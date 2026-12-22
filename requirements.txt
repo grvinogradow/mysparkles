@@ -3,3 +3,4 @@ Pillow>=10
 platformdirs>=4
 pystray==0.19.5
 PyYAML>=6
+ruamel.yaml>=0.19

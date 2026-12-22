@@ -80,8 +80,9 @@ class Process:
 
 
 class Models:
-    def __init__(self, models: list[Model]):
+    def __init__(self, models: list[Model], terminal: bool = True):
         self.models = models
+        self.terminal = terminal
         self.on_exit: Callable[[Model, int], None] | None = None
         self._processes: dict[str, Process] = {}
         self._lock = RLock()
@@ -111,10 +112,10 @@ class Models:
                 if other.port == port and other.running:
                     raise RuntimeError(f"Port {port} is already used by {other.model.name}")
 
-            child = subprocess.Popen(
-                command,
-                creationflags=subprocess.CREATE_NEW_CONSOLE if sys.platform == "win32" else 0,
-            )
+            flags = 0
+            if sys.platform == "win32":
+                flags = subprocess.CREATE_NEW_CONSOLE if self.terminal else subprocess.CREATE_NO_WINDOW
+            child = subprocess.Popen(command, creationflags=flags)
             process = Process(model, child, host, port)
             self._processes[model.name] = process
             logger.info("Started %s on %s:%s (PID %s)", model.name, host, port, child.pid)

@@ -21,10 +21,11 @@ You can keep several models running and stop them independently.
 
 | Tray action | What it does |
 | :--- | :--- |
-| **Load** | Starts the selected server in a separate console. |
+| **mySparkles** | Shows the version, developer and licence. Open GitHub or report an issue. |
+| **Load** | Starts the selected server, showing its console unless **Show llama terminal** is off. |
 | **Open in browser** | Opens the running model's web UI using its launch address. |
 | **Unload** | Requests a graceful shutdown, then forces a stop if the server times out. |
-| **Settings** | Toggles Start at Login and opens the settings files in Notepad. |
+| **Settings** | Toggles Start at Login and Show llama terminal, opens the settings files and the logs directory. |
 | **Exit** | Stops all servers started by this instance and closes the tray app. |
 
 ## Quick start
@@ -44,7 +45,7 @@ Download the matching `.zip.sha256` file into the same directory. Replace the
 example version with the one you downloaded.
 
 ```powershell
-$zip = "mySparkles-v0.1.1-windows-x64.zip"
+$zip = "mySparkles-v0.2.0-windows-x64.zip"
 (Get-FileHash $zip -Algorithm SHA256).Hash -eq (Get-Content "$zip.sha256").Split(" ")[0]
 ```
 
@@ -110,6 +111,7 @@ Only missing files are created on startup. Existing user settings are preserved.
 llama:
   path: llama/llama-server.exe
   host: 0.0.0.0
+  terminal: true
   arguments:
     -c: 8192
     --jinja: true
@@ -117,6 +119,9 @@ llama:
 
 `0.0.0.0` listens on all IPv4 interfaces. Set `host: 127.0.0.1` for local-only
 access. **Open in browser** uses `localhost` for both addresses.
+
+**Settings → Show llama terminal** saves `llama.terminal` in `settings.yaml`.
+It defaults to `true` and applies the next time you load a model.
 
 ### Per-model settings
 
@@ -157,6 +162,8 @@ mySparkles writes UTF-8 **DEBUG** logs to `Logs/mySparkles.log` in your profile.
 at **5 MiB**, with up to **five backups**. The log records configuration loading,
 model launches, process IDs, browser actions, and shutdowns. Each server's
 own output stays in its console.
+
+Open the folder with **Settings → Open logs directory**, or run:
 
 ```powershell
 Get-Content "$env:LOCALAPPDATA\grvinogradow\mySparkles\Logs\mySparkles.log" -Tail 30 -Wait
