@@ -106,6 +106,21 @@ class Tray:
                     ],
 
                     pystray.MenuItem(
+                        "Arguments",
+                        pystray.Menu(
+                            *[
+                                pystray.MenuItem(
+                                    argument,
+                                    None,
+                                    enabled = False
+                                )
+                                for argument in model.launch_arguments
+                            ]
+                        ),
+                        visible = lambda item, model=model: bool(model.launch_arguments)
+                    ),
+
+                    pystray.MenuItem(
                         f"Size: {sum(Path(path).stat().st_size for path in model.weights) / 1024**3:.2f} GiB",
                         None,
                         enabled = False
@@ -121,6 +136,10 @@ class Tray:
         )]
 
         return pystray.Menu(
+            pystray.MenuItem(APP_NAME, None, enabled = False),
+
+            pystray.Menu.SEPARATOR,
+
             *models,
 
             pystray.Menu.SEPARATOR,
@@ -129,11 +148,11 @@ class Tray:
                 "Configuration",
                 pystray.Menu(
                     pystray.MenuItem(
-                        "General",
+                        "Edit settings.yaml",
                         lambda icon, item: self.open_configuration(self.settings.conf_path.absolute())
                     ),
                     pystray.MenuItem(
-                        "Models",
+                        "Edit models.yaml",
                         lambda icon, item: self.open_configuration(self.settings.model_conf_path.absolute())
                     )
                 )

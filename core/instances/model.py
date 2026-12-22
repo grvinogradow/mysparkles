@@ -37,3 +37,23 @@ class Model:
             arguments.extend(["--alias", "-".join(self.name.split())])
 
         return [str(self.server), "-m", str(self.weights[0]), *arguments]
+
+    @property
+    def launch_arguments(self) -> list[str]:
+        """Effective launch arguments for display: flag and value joined,
+        --alias excluded, flags without values kept as-is."""
+        arguments = argument_list(self.arguments)
+        result = []
+        index = 0
+        while index < len(arguments):
+            token = arguments[index]
+            if token in ("--alias", "-a"):
+                index += 2
+                continue
+            if index + 1 < len(arguments) and not arguments[index + 1].startswith("-"):
+                result.append(f"{token} {arguments[index + 1]}")
+                index += 2
+            else:
+                result.append(token)
+                index += 1
+        return result

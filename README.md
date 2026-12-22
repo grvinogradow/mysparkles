@@ -44,7 +44,7 @@ Download the matching `.zip.sha256` file into the same directory. Replace the
 example version with the one you downloaded.
 
 ```powershell
-$zip = "mySparkles-v0.1.0-windows-x64.zip"
+$zip = "mySparkles-v0.1.1-windows-x64.zip"
 (Get-FileHash $zip -Algorithm SHA256).Hash -eq (Get-Content "$zip.sha256").Split(" ")[0]
 ```
 

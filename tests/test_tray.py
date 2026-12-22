@@ -44,8 +44,10 @@ def test_browser_tracks_selected_running_model(manager, model, monkeypatch, host
     manager.models.append(replace(model, name="Second"))
     tray = Tray(Mock(), manager, Mock())
     menu = tray.get_menu()
+    assert menu.items[0].text == "mySparkles"
+    assert not menu.items[0].enabled
     for index, selected in enumerate(manager.models):
-        items = menu.items[index].submenu.items
+        items = menu.items[index + 2].submenu.items
         button = next(item for item in items if item.text == "Open in browser")
         assert not button.visible
         child = Mock()
@@ -70,3 +72,32 @@ def test_tray_failure_stops_all_servers(monkeypatch):
     with pytest.raises(RuntimeError, match="tray stopped"):
         app.start()
     app.models.unload_all.assert_called_once()
+
+
+def test_configuration_submenu_names(manager, model, monkeypatch):
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    tray = Tray(Mock(), manager, Mock())
+    menu = tray.get_menu()
+
+    configuration = next(item for item in menu.items if item.text == "Configuration")
+    assert [item.text for item in configuration.submenu.items] == [
+        "Edit settings.yaml", "Edit models.yaml"
+    ]
+
+
+def test_arguments_submenu_lists_model_arguments(manager, model, monkeypatch):
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    tray = Tray(Mock(), manager, Mock())
+    menu = tray.get_menu()
+
+    items = menu.items[2].submenu.items
+    arguments = next(item for item in items if item.text == "Arguments")
+    assert arguments.visible
+    assert [item.text for item in arguments.submenu.items] == ["--port 8081"]
+    assert all(not item.enabled for item in arguments.submenu.items)
+
+    manager.models[0] = replace(model, name="No args", arguments={})
+    tray = Tray(Mock(), manager, Mock())
+    menu = tray.get_menu()
+    items = menu.items[2].submenu.items
+    assert not next(item for item in items if item.text == "Arguments").visible

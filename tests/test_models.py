@@ -116,3 +116,19 @@ def test_helper_failure_preserves_pending_graceful_exit(model, monkeypatch, capl
     child.wait.assert_called_once_with(timeout=2)
     child.kill.assert_not_called()
     assert "exited with 7: delivery error" in caplog.text
+
+
+@pytest.mark.parametrize("arguments, expected", [
+    ({"--port": 8081, "--jinja": True}, ["--port 8081", "--jinja"]),
+    ({"--port": 8081, "--alias": "custom"}, ["--port 8081"]),
+    ({"--jinja": True, "--flash-attn": True}, ["--jinja", "--flash-attn"]),
+    ({"--port": 8081, "--ctx-size": 4096, "--no-mmap": False}, ["--port 8081", "--ctx-size 4096"]),
+    (["--port", "8081", "--jinja"], ["--port 8081", "--jinja"]),
+    ({}, []),
+    ([], []),
+])
+def test_launch_arguments_joins_pairs_and_skips_alias(tmp_path, arguments, expected):
+    weights = tmp_path / "model.gguf"
+    weights.touch()
+    model = Model("First model", [weights], tmp_path / "server.exe", arguments)
+    assert model.launch_arguments == expected
