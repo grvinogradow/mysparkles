@@ -1,6 +1,8 @@
+import ctypes
 import logging
 import shutil
 import subprocess
+import sys
 import webbrowser
 from pathlib import Path
 
@@ -196,8 +198,32 @@ class Tray:
 
         self.models.unload(model)
 
+    def _install_console_handler(self):
+        """Stop the application on Ctrl+C when launched from a terminal.
+
+        The pystray main loop blocks inside GetMessage, so the default
+        KeyboardInterrupt never reaches Python. Post WM_STOP instead.
+        """
+        if sys.platform != "win32":
+            return
+
+        from pystray._util import win32
+
+        def handle(event):
+            hwnd = self.app._hwnd
+            if not hwnd:
+                return False
+            win32.PostMessage(hwnd, win32.WM_STOP, 0, 0)
+            return True
+
+        callback = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_uint)(handle)
+        # Keep a reference so the callback is not garbage collected.
+        self._console_handler = callback
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(callback, True)
+
     def start(self):
         self.check_server(self.settings.server)
+        self._install_console_handler()
         self.app.run()
 
     def stop(self):
