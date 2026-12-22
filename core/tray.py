@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import webbrowser
+import winreg
 from pathlib import Path
 
 import pystray
@@ -18,6 +19,8 @@ from core.models import Models
 
 
 logger = logging.getLogger(__name__)
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
 class Tray:
@@ -147,8 +150,16 @@ class Tray:
             pystray.Menu.SEPARATOR,
 
             pystray.MenuItem(
-                "Configuration",
+                "Settings",
                 pystray.Menu(
+                    pystray.MenuItem(
+                        "Start at Login",
+                        self.toggle_start_at_login,
+                        checked=lambda item: self.is_start_at_login()
+                    ),
+
+                    pystray.Menu.SEPARATOR,
+
                     pystray.MenuItem(
                         "Edit settings.yaml",
                         lambda icon, item: self.open_configuration(self.settings.conf_path.absolute())
@@ -165,6 +176,42 @@ class Tray:
 
     def open_configuration(self, path: Path):
         subprocess.Popen(["notepad.exe", path])
+
+    def startup_command(self) -> str:
+        if getattr(sys, "frozen", False):
+            return f'"{sys.executable}"'
+        return f'"{sys.executable}" "{Path(__file__).resolve().parents[1] / "main.py"}"'
+
+    def is_start_at_login(self) -> bool:
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                value, _ = winreg.QueryValueEx(key, APP_NAME)
+        except OSError:
+            return False
+        return value == self.startup_command()
+
+    def toggle_start_at_login(self, icon: Icon, item: MenuItem):
+        command = self.startup_command()
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                current, _ = winreg.QueryValueEx(key, APP_NAME)
+            enable = current != command
+        except OSError:
+            enable = True
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE
+            ) as key:
+                if enable:
+                    winreg.SetValueEx(key, APP_NAME, 0, winreg.REG_SZ, command)
+                else:
+                    winreg.DeleteValue(key, APP_NAME)
+        except OSError as error:
+            logger.exception("Failed to update Start at Login")
+            icon.notify(f"Start at Login: {error}")
+        finally:
+            icon.update_menu()
 
     def check_server(self, server: Path) -> bool:
         if server.is_file() or (server.parent == Path(".") and shutil.which(str(server))):

@@ -24,7 +24,7 @@ You can keep several models running and stop them independently.
 | **Load** | Starts the selected server in a separate console. |
 | **Open in browser** | Opens the running model's web UI using its launch address. |
 | **Unload** | Requests a graceful shutdown, then forces a stop if the server times out. |
-| **Configuration** | Opens the general or model settings in Notepad. |
+| **Settings** | Toggles Start at Login and opens the settings files in Notepad. |
 | **Exit** | Stops all servers started by this instance and closes the tray app. |
 
 ## Quick start
@@ -74,10 +74,10 @@ Double-click **mySparkles.exe**. The app starts in the Windows system tray.
 ### 3. Configure your models
 
 On first launch, mySparkles creates your personal settings automatically.
-Right-click the tray icon and choose **Configuration → Models**. Replace the
-example filenames with your own and remove unused entries. Use **Configuration →
-General** to change the server path. Relative paths start at the directory
-containing `mySparkles.exe` (or `main.py` when running from source).
+Right-click the tray icon and choose **Settings → Edit models.yaml**. Replace the
+example filenames with your own and remove unused entries. Use **Settings →
+Edit settings.yaml** to change the server path. Relative paths start at the
+directory containing `mySparkles.exe` (or `main.py` when running from source).
 Restart mySparkles to apply your changes.
 
 Right-click the tray icon, select a model, and choose **Load**. When the server
@@ -104,7 +104,7 @@ Only missing files are created on startup. Existing user settings are preserved.
 
 ### Shared settings
 
-[`settings.yaml`](settings/defaults/settings.yaml) · **Configuration → General**
+[`settings.yaml`](settings/defaults/settings.yaml) · **Settings → Edit settings.yaml**
 
 ```yaml
 llama:
@@ -120,7 +120,7 @@ access. **Open in browser** uses `localhost` for both addresses.
 
 ### Per-model settings
 
-[`models.yaml`](settings/defaults/models.yaml) · **Configuration → Models**
+[`models.yaml`](settings/defaults/models.yaml) · **Settings → Edit models.yaml**
 
 ```yaml
 models:

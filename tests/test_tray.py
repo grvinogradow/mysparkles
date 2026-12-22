@@ -1,5 +1,5 @@
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -74,15 +74,44 @@ def test_tray_failure_stops_all_servers(monkeypatch):
     app.models.unload_all.assert_called_once()
 
 
-def test_configuration_submenu_names(manager, model, monkeypatch):
+def test_settings_submenu_names(manager, model, monkeypatch):
     monkeypatch.setattr("core.tray.pystray.Icon", Mock())
     tray = Tray(Mock(), manager, Mock())
     menu = tray.get_menu()
 
-    configuration = next(item for item in menu.items if item.text == "Configuration")
-    assert [item.text for item in configuration.submenu.items] == [
-        "Edit settings.yaml", "Edit models.yaml"
+    settings = next(item for item in menu.items if item.text == "Settings")
+    assert [item.text for item in settings.submenu.items] == [
+        "Start at Login", "- - - -", "Edit settings.yaml", "Edit models.yaml"
     ]
+
+
+def test_start_at_login_toggle(monkeypatch):
+    monkeypatch.setattr("core.tray.pystray.Icon", Mock())
+    winreg = MagicMock()
+    winreg.QueryValueEx.side_effect = FileNotFoundError
+    monkeypatch.setattr("core.tray.winreg", winreg)
+    tray = Tray(Mock(), Mock(models=[]), Mock())
+
+    settings = next(
+        item for item in tray.get_menu().items if item.text == "Settings"
+    )
+    start = next(
+        item for item in settings.submenu.items if item.text == "Start at Login"
+    )
+    assert start.checked is False
+
+    winreg.QueryValueEx.side_effect = None
+    winreg.QueryValueEx.return_value = ("stale value", winreg.REG_SZ)
+    start(tray.app)
+    winreg.SetValueEx.assert_called_once_with(
+        winreg.OpenKey.return_value.__enter__.return_value,
+        "mySparkles", 0, winreg.REG_SZ, tray.startup_command()
+    )
+    tray.app.update_menu.assert_called()
+
+    winreg.QueryValueEx.return_value = (tray.startup_command(), winreg.REG_SZ)
+    start(tray.app)
+    winreg.DeleteValue.assert_called_once()
 
 
 def test_arguments_submenu_lists_model_arguments(manager, model, monkeypatch):
